@@ -1,4 +1,4 @@
-name: Import Medium Posts
+name: Import ML Posts from Medium
 
 on:
   schedule:
@@ -15,26 +15,71 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.2"
-          bundler-cache: true
-
-      - name: Import posts from Medium
+      - name: Fetch tagged Medium posts
+        env:
+          MEDIUM_HANDLE: "Gowthamikakarla"
+          MEDIUM_TAG: "Bias And Variance"
         run: |
-          bundle exec jekyll import medium \
-            --username Gowthamikakarla \
-            --canonical_link
+          python3 - << 'PY'
+          import email.utils
+          import os
+          import re
+          import urllib.request
+          import xml.etree.ElementTree as ET
 
-      - name: Commit and push new posts
+          handle = os.environ["MEDIUM_HANDLE"].lstrip("@")
+          tag = os.environ["MEDIUM_TAG"].strip().lower()
+          feed_url = "https://" + f"https://medium.com@{handle}/tagged/{tag}"
+
+          req = urllib.request.Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
+          with urllib.request.urlopen(req, timeout=30) as resp:
+              xml_data = resp.read()
+
+          root = ET.fromstring(xml_data)
+          content_ns = "http://" + "purl.org/rss/1.0/modules/content/"
+          ns = {"content": content_ns}
+          os.makedirs("_posts", exist_ok=True)
+
+          for item in root.findall("./channel/item"):
+              title = (item.findtext("title") or "Untitled").strip()
+              link = (item.findtext("link") or "").split("?")[0]
+              pub_date = item.findtext("pubDate") or ""
+              dt = email.utils.parsedate_to_datetime(pub_date)
+              date_prefix = dt.strftime("%Y-%m-%d")
+              date_full = dt.strftime("%Y-%m-%d %H:%M:%S %z")
+              slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60]
+              path = f"_posts/{date_prefix}-{slug}.md"
+
+              body = (
+                  item.findtext("content:encoded", default="", namespaces=ns)
+                  or item.findtext("description")
+                  or ""
+              )
+              safe_title = title.replace('"', '\\"')
+              front_matter = (
+                  "---\n"
+                  "layout: post\n"
+                  f'title: "{safe_title}"\n'
+                  f"date: {date_full}\n"
+                  "categories: [machine-learning]\n"
+                  f"tags: [{tag}]\n"
+                  f'canonical_url: "{link}"\n'
+                  "---\n\n"
+              )
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(front_matter + body + "\n")
+          PY
+
+      - name: Commit and push ML posts
         run: |
+          bot_email="41898282+github-actions[bot]@"
+          bot_email="${bot_email}https://github.com"
           git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git config user.email "$bot_email"
           git add _posts
           if git diff --cached --quiet; then
-            echo "No new posts to commit."
+            echo "No new ML posts to commit."
           else
-            git commit -m "Sync posts from Medium"
+            git commit -m "Sync ML posts from Medium"
             git push
           fi
