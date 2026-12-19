@@ -18,7 +18,7 @@ jobs:
       - name: Fetch tagged Medium posts
         env:
           MEDIUM_HANDLE: "Gowthamikakarla"
-          MEDIUM_TAG: "Bias And Variance"
+          MEDIUM_TAG: "bias-variance-tradeoff"
         run: |
           python3 - << 'PY'
           import email.utils
@@ -29,7 +29,7 @@ jobs:
 
           handle = os.environ["MEDIUM_HANDLE"].lstrip("@")
           tag = os.environ["MEDIUM_TAG"].strip().lower()
-          feed_url = "https://" + f"https://medium.com@{handle}/tagged/{tag}"
+          feed_url = f"https://medium.com/feed/@{handle}/tagged/{tag}"
 
           req = urllib.request.Request(feed_url, headers={"User-Agent": "Mozilla/5.0"})
           with urllib.request.urlopen(req, timeout=30) as resp:
